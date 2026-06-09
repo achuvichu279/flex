@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>PostureAI — Live Form Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #07070d;
+  --surface: #0f0f18;
+  --surface2: #16161f;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.13);
+  --text: #eeeef5;
+  --muted: #5a5a72;
+  --accent: #6c5ce7;
+  --accent2: #a29bfe;
+  --green: #00d68f;
+  --yellow: #ffd32a;
+  --red: #ff4757;
+  --green-bg: rgba(0,214,143,0.08);
+  --yellow-bg: rgba(255,211,42,0.08);
+  --red-bg: rgba(255,71,87,0.08);
+  --r: 14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: 'Instrument Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(108,92,231,0.12) 0%, transparent 70%);
+  pointer-events: none; z-index: 0;
+}
+.app { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 24px 16px 80px; }
+
+/* Backend URL bar */
+.backend-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px;
+  margin-bottom: 20px; flex-wrap: wrap; gap: 8px;
+}
+.backend-bar label { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; white-space: nowrap; }
+.backend-bar input {
+  flex: 1; min-width: 160px; padding: 5px 9px;
+  background: var(--bg); border: 1px solid var(--border2); border-radius: 7px;
+  color: var(--text); font-size: 12px; font-family: 'DM Mono', monospace;
+}
+.backend-bar input:focus { outline: none; border-color: var(--accent); }
+.test-btn {
+  padding: 5px 12px; background: rgba(108,92,231,0.15); border: 1px solid var(--accent);
+  border-radius: 7px; color: var(--accent2); font-size: 11px; cursor: pointer;
+  font-family: 'DM Mono', monospace; white-space: nowrap; transition: background 0.2s;
+}
+.test-btn:hover { background: rgba(108,92,231,0.25); }
+.backend-status { font-size: 11px; font-family: 'DM Mono', monospace; padding: 3px 8px; border-radius: 20px; }
+.backend-status.ok { background: var(--green-bg); color: var(--green); }
+.backend-status.err { background: var(--red-bg); color: var(--red); }
+.backend-status.loading { background: var(--yellow-bg); color: var(--yellow); }
+
+/* Header */
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-mark {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), #a29bfe);
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Syne', sans-serif; font-weight: 800; font-size: 15px; color: white;
+  flex-shrink: 0;
+}
+.logo-text { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 17px; }
+.logo-text span { color: var(--accent2); }
+.live-badge {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 12px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 40px;
+  font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace;
+  white-space: nowrap;
+}
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+.live-dot.pulsing { animation: blink 1s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+/* Hero */
+.hero { margin-bottom: 24px; }
+.hero h1 { font-family: 'Syne', sans-serif; font-size: clamp(24px, 6vw, 46px); font-weight: 800; line-height: 1.05; letter-spacing: -1px; margin-bottom: 10px; }
+.hero h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent2), #74b9ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.hero p { font-size: 13px; color: var(--muted); line-height: 1.65; }
+
+/* Exercise pills */
+.section-label { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.ex-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 24px; }
+.ex-pill {
+  padding: 7px 13px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 40px; font-size: 12px; font-weight: 500; color: var(--muted);
+  cursor: pointer; transition: all 0.18s; font-family: 'Instrument Sans', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.ex-pill:hover, .ex-pill:active { border-color: var(--border2); color: var(--text); }
+.ex-pill.active { background: rgba(108,92,231,0.15); border-color: var(--accent); color: var(--accent2); }
+
+/* Main layout: 2-col on wide, 1-col on mobile */
+.main-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; }
+@media (max-width: 660px) { .main-grid { grid-template-columns: 1fr; } }
+
+/* Camera card */
+.cam-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); overflow: hidden;
+}
+.cam-card.live-active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(108,92,231,0.2); }
+.cam-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.cam-header-left { display: flex; align-items: center; gap: 8px; }
+.cam-header-icon { width: 28px; height: 28px; border-radius: 7px; background: rgba(108,92,231,0.15); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.cam-header-icon svg { width: 14px; height: 14px; color: var(--accent2); }
+.cam-title { font-family: 'Syne', sans-serif; font-weight: 600; font-size: 13px; }
+.rec-indicator {
+  display: flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 20px;
+  background: rgba(255,71,87,0.12); border: 1px solid rgba(255,71,87,0.25);
+  font-size: 10px; font-weight: 600; color: var(--red);
+  font-family: 'DM Mono', monospace; opacity: 0; transition: opacity 0.3s; letter-spacing: 1px;
+}
+.rec-indicator.show { opacity: 1; }
+.rec-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--red); animation: blink 0.8s ease-in-out infinite; }
+.cam-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cam-viewport {
+  position: relative; border-radius: 10px; overflow: hidden;
+  background: #000; aspect-ratio: 4/3; border: 1px solid var(--border);
+}
+#videoEl { width: 100%; height: 100%; object-fit: cover; display: none; }
+canvas#snapCanvas { display: none; }
+.cam-idle-overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; color: #2a2a3a;
+}
+.cam-idle-overlay svg { width: 36px; height: 36px; }
+.cam-idle-overlay p { font-size: 12px; }
+/* Guide overlay */
+.cam-guide { position: absolute; inset: 0; pointer-events: none; display: none; }
+.cam-guide.show { display: block; }
+.guide-box { position: absolute; top: 10%; left: 15%; right: 15%; bottom: 10%; border: 1.5px solid rgba(108,92,231,0.45); border-radius: 8px; }
+.corner { position: absolute; width: 14px; height: 14px; border-color: var(--accent2); border-style: solid; }
+.c-tl { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-radius: 2px 0 0 0; }
+.c-tr { top: -1px; right: -1px; border-width: 2px 2px 0 0; border-radius: 0 2px 0 0; }
+.c-bl { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; border-radius: 0 0 0 2px; }
+.c-br { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-radius: 0 0 2px 0; }
+.scan-line {
+  position: absolute; left: 15%; right: 15%;
+  height: 1.5px; background: linear-gradient(90deg, transparent, rgba(162,155,254,0.6), transparent);
+  animation: scanDown 2.5s ease-in-out infinite; top: 10%;
+}
+@keyframes scanDown { 0%{top:10%;opacity:0;} 10%{opacity:1;} 90%{opacity:1;} 100%{top:90%;opacity:0;} }
+.analysis-flash { position: absolute; inset: 0; background: rgba(108,92,231,0.08); opacity: 0; pointer-events: none; transition: opacity 0.15s; border-radius: inherit; }
+.analysis-flash.flash { opacity: 1; }
+.timer-bar-wrap { height: 2px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.timer-bar { height: 100%; background: var(--accent); border-radius: 4px; width: 100%; transition: width linear; }
+.interval-label { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; }
+.interval-val { font-size: 11px; color: var(--accent2); font-family: 'DM Mono', monospace; }
+.cam-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 14px; border-radius: 9px; font-size: 12px; font-weight: 600;
+  cursor: pointer; border: 1px solid var(--border); background: var(--surface2);
+  color: var(--text); font-family: 'Instrument Sans', sans-serif; transition: all 0.18s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: white; }
+.btn-live { background: rgba(0,214,143,0.12); border-color: rgba(0,214,143,0.3); color: var(--green); }
+.btn-stop { background: rgba(255,71,87,0.1); border-color: rgba(255,71,87,0.25); color: #ff6b78; }
+.btn-full { width: 100%; margin-top: 8px; }
+/* Interval selector */
+.interval-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+.int-btn { padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--muted); font-family: 'DM Mono', monospace; transition: all 0.15s; }
+.int-btn.active { background: rgba(108,92,231,0.15); border-color: var(--accent); color: var(--accent2); }
+
+/* Upload card */
+.upload-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+.upload-header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.upload-header-icon { width: 28px; height: 28px; border-radius: 7px; background: rgba(108,92,231,0.15); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.upload-header-icon svg { width: 14px; height: 14px; color: var(--accent2); }
+.upload-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.dropzone {
+  border: 1.5px dashed var(--border2); border-radius: 10px;
+  padding: 24px 14px; text-align: center; cursor: pointer;
+  position: relative; background: var(--bg); transition: all 0.2s;
+}
+.dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(108,92,231,0.04); }
+.dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.dz-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; margin: 0 auto 10px; }
+.dz-icon svg { width: 17px; height: 17px; color: var(--muted); }
+.dropzone h3 { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.dropzone p { font-size: 11px; color: var(--muted); }
+.preview-wrap { position: relative; border-radius: 10px; overflow: hidden; background: var(--bg); border: 1px solid var(--border); }
+.preview-wrap img { width: 100%; display: block; max-height: 200px; object-fit: contain; }
+.clear-btn { position: absolute; top: 7px; right: 7px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,0.7); border: 1px solid var(--border2); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.clear-btn svg { width: 10px; height: 10px; }
+/* Analyzing badge */
+.analyzing-badge { display: none; align-items: center; gap: 7px; padding: 7px 12px; background: rgba(108,92,231,0.1); border: 1px solid rgba(108,92,231,0.2); border-radius: 8px; font-size: 11px; color: var(--accent2); font-family: 'DM Mono', monospace; }
+.analyzing-badge.show { display: flex; }
+.spin { width: 12px; height: 12px; border: 1.5px solid rgba(162,155,254,0.3); border-top-color: var(--accent2); border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Results panel */
+.results-panel { margin-top: 14px; opacity: 0; transform: translateY(6px); transition: all 0.35s ease; }
+.results-panel.show { opacity: 1; transform: translateY(0); }
+.result-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+.result-top { padding: 16px 18px; display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.verdict-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.verdict-icon.c { background: var(--green-bg); }
+.verdict-icon.w { background: var(--yellow-bg); }
+.verdict-icon.b { background: var(--red-bg); }
+.v-info { flex: 1; min-width: 120px; }
+.v-ex { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.v-title { font-family: 'Syne', sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 5px; }
+.v-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.badge-c { background: var(--green-bg); color: var(--green); border: 1px solid rgba(0,214,143,0.2); }
+.badge-w { background: var(--yellow-bg); color: var(--yellow); border: 1px solid rgba(255,211,42,0.2); }
+.badge-b { background: var(--red-bg); color: var(--red); border: 1px solid rgba(255,71,87,0.2); }
+.score-ring { position: relative; width: 52px; height: 52px; flex-shrink: 0; }
+.score-ring svg { transform: rotate(-90deg); }
+.score-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 13px; }
+.result-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.summary-text { font-size: 13px; color: var(--muted); line-height: 1.65; }
+.kp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+@media (max-width: 400px) { .kp-grid { grid-template-columns: 1fr; } }
+.kp-item { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; background: var(--surface2); border-radius: 9px; border: 1px solid var(--border); }
+.kp-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+.kp-dot.good { background: var(--green); box-shadow: 0 0 5px rgba(0,214,143,0.4); }
+.kp-dot.warning { background: var(--yellow); box-shadow: 0 0 5px rgba(255,211,42,0.4); }
+.kp-dot.bad { background: var(--red); box-shadow: 0 0 5px rgba(255,71,87,0.4); }
+.kp-name { font-size: 11px; font-weight: 600; }
+.kp-note { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.corr-list { display: flex; flex-direction: column; gap: 6px; }
+.corr-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; background: rgba(108,92,231,0.06); border-radius: 9px; border: 1px solid rgba(108,92,231,0.12); font-size: 12px; color: var(--text); line-height: 1.5; }
+.corr-n { width: 18px; height: 18px; border-radius: 50%; background: rgba(108,92,231,0.2); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: var(--accent2); font-family: 'DM Mono', monospace; flex-shrink: 0; margin-top: 1px; }
+.safety-box { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; background: rgba(255,71,87,0.07); border-radius: 9px; border: 1px solid rgba(255,71,87,0.2); font-size: 12px; color: #ff6b78; line-height: 1.5; }
+.sub-label { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+/* Live history strip */
+.live-strip { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+.strip-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; cursor: pointer; transition: border-color 0.2s; }
+.strip-item:hover { border-color: var(--border2); }
+.strip-thumb { width: 38px; height: 38px; border-radius: 6px; overflow: hidden; background: var(--surface2); flex-shrink: 0; border: 1px solid var(--border); }
+.strip-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.strip-info { flex: 1; min-width: 0; }
+.strip-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip-meta { font-size: 10px; color: var(--muted); margin-top: 1px; font-family: 'DM Mono', monospace; }
+.strip-score { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 700; flex-shrink: 0; }
+.strip-score.g { color: var(--green); } .strip-score.y { color: var(--yellow); } .strip-score.r { color: var(--red); }
+.err-box { padding: 12px 14px; background: var(--red-bg); border: 1px solid rgba(255,71,87,0.2); border-radius: 9px; font-size: 12px; color: #ff6b78; }
+.warn-box { padding: 10px 14px; background: var(--yellow-bg); border: 1px solid rgba(255,211,42,0.2); border-radius: 9px; font-size: 12px; color: var(--yellow); margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Backend config bar -->
+  <div class="backend-bar">
+    <label>Backend URL:</label>
+    <input type="text" id="backendUrl" value="http://localhost:5001" placeholder="http://localhost:5001">
+    <button class="test-btn" onclick="testBackend()">Test</button>
+    <span class="backend-status" id="backendStatus">—</span>
+  </div>
+
+  <div class="header">
+    <div class="logo">
+      <div class="logo-mark">P<span style="color:#ddd6fe;font-size:13px;">A</span></div>
+      <div class="logo-text">Posture<span>AI</span></div>
+    </div>
+    <div class="live-badge">
+      <div class="live-dot" id="liveDot"></div>
+      <span id="liveStatus">Ready</span>
+    </div>
+  </div>
+
+  <div class="hero">
+    <h1>Real-time<br><em>form analysis</em><br>as you move</h1>
+    <p>Start the camera, begin your exercise, and get live AI feedback every few seconds.</p>
+  </div>
+
+  <div class="section-label">Exercise type</div>
+  <div class="ex-grid">
+    <button class="ex-pill active" data-ex="Push-up" onclick="selectEx(this)">Push-up</button>
+    <button class="ex-pill" data-ex="Squat" onclick="selectEx(this)">Squat</button>
+    <button class="ex-pill" data-ex="Plank" onclick="selectEx(this)">Plank</button>
+    <button class="ex-pill" data-ex="Deadlift" onclick="selectEx(this)">Deadlift</button>
+    <button class="ex-pill" data-ex="Lunge" onclick="selectEx(this)">Lunge</button>
+    <button class="ex-pill" data-ex="Shoulder Press" onclick="selectEx(this)">Shoulder Press</button>
+    <button class="ex-pill" data-ex="Bicep Curl" onclick="selectEx(this)">Bicep Curl</button>
+    <button class="ex-pill" data-ex="Auto-detect" onclick="selectEx(this)">🔍 Auto-detect</button>
+  </div>
+
+  <div class="main-grid">
+    <!-- Camera -->
+    <div class="cam-card" id="camCard">
+      <div class="cam-header">
+        <div class="cam-header-left">
+          <div class="cam-header-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          </div>
+          <div class="cam-title">Live Camera</div>
+        </div>
+        <div class="rec-indicator" id="recIndicator"><div class="rec-dot"></div> REC</div>
+      </div>
+      <div class="cam-body">
+        <div class="cam-viewport" id="camViewport">
+          <video id="videoEl" autoplay playsinline muted></video>
+          <canvas id="snapCanvas" style="display:none;"></canvas>
+          <div class="cam-guide" id="camGuide">
+            <div class="guide-box">
+              <div class="corner c-tl"></div><div class="corner c-tr"></div>
+              <div class="corner c-bl"></div><div class="corner c-br"></div>
+            </div>
+            <div class="scan-line"></div>
+          </div>
+          <div class="analysis-flash" id="analysisFlash"></div>
+          <div class="cam-idle-overlay" id="camIdle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            <p>Camera not started</p>
+          </div>
+        </div>
+        <div id="timerWrap" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+            <span class="interval-label">Next analysis in</span>
+            <span class="interval-val" id="countdownTxt">—</span>
+          </div>
+          <div class="timer-bar-wrap"><div class="timer-bar" id="timerBar"></div></div>
+        </div>
+        <div class="analyzing-badge" id="analyzingBadge">
+          <div class="spin"></div> Analyzing posture…
+        </div>
+        <div id="intervalWrap" style="display:none;">
+          <div class="section-label" style="margin-bottom:6px;">Analysis interval</div>
+          <div class="interval-btns">
+            <button class="int-btn" data-s="3" onclick="setIntervalSec(this)">3s</button>
+            <button class="int-btn active" data-s="5" onclick="setIntervalSec(this)">5s</button>
+            <button class="int-btn" data-s="8" onclick="setIntervalSec(this)">8s</button>
+            <button class="int-btn" data-s="12" onclick="setIntervalSec(this)">12s</button>
+          </div>
+        </div>
+        <div class="cam-btns">
+          <button class="btn btn-live" id="btnStart" onclick="startLive()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+            Start Live
+          </button>
+          <button class="btn btn-stop" id="btnStop" onclick="stopLive()" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" fill="currentColor" opacity="0.4" stroke="none"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+            Stop
+          </button>
+          <button class="btn" id="btnSnap" onclick="analyzeNow()" disabled title="Analyze now">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M8.56 2.75c4.37 6.03 6.02 9.42 8.03 17.72m2.54-15.38c-3.72 4.35-8.94 5.66-16.88 5.85m19.5 1.9c-3.5-3.92-8.5-4.6-9.06 0"/></svg>
+            Now
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload + History -->
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="upload-card">
+        <div class="upload-header">
+          <div class="upload-header-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <span style="font-family:'Syne',sans-serif;font-weight:600;font-size:13px;">Upload Photo</span>
+        </div>
+        <div class="upload-body">
+          <div id="dropzone" class="dropzone" ondragover="doDragOver(event)" ondragleave="doDragLeave(event)" ondrop="doDrop(event)">
+            <input type="file" accept="image/*" onchange="onFile(event)" id="fileInput" capture="environment">
+            <div class="dz-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            </div>
+            <h3>Drop or tap to upload</h3>
+            <p>JPG, PNG, WebP · Camera supported on mobile</p>
+          </div>
+          <div id="uploadPreview" style="display:none;">
+            <div class="preview-wrap">
+              <img id="previewImg" src="" alt="Preview">
+              <div class="clear-btn" onclick="clearUpload()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-full" id="analyzeBtn" onclick="analyzeUpload()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
+              Analyze Photo
+            </button>
+          </div>
+          <div class="analyzing-badge" id="uploadAnalyzingBadge">
+            <div class="spin"></div> Analyzing posture…
+          </div>
+        </div>
+      </div>
+      <div id="historySection" style="display:none;">
+        <div class="section-label">Live analysis log</div>
+        <div class="live-strip" id="liveStrip"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="results-panel" id="resultsPanel">
+    <div id="resultContent"></div>
+  </div>
+</div>
+
+<script>
+let selectedExercise = 'Push-up';
+let camStream = null;
+let liveIntervalId = null;
+let timerIntervalId = null;
+let analysisIntervalSecs = 5;
+let isAnalyzing = false;
+let liveHistory = [];
+let uploadDataURL = null;
+let countdownRemaining = 0;
+
+function getBackendUrl() {
+  return (document.getElementById('backendUrl').value || 'http://localhost:5001').replace(/\/$/, '');
+}
+
+/* ── Backend test ── */
+async function testBackend() {
+  const s = document.getElementById('backendStatus');
+  s.className = 'backend-status loading'; s.textContent = 'Testing…';
+  try {
+    const res = await fetch(getBackendUrl() + '/health', { signal: AbortSignal.timeout(4000) });
+    const d = await res.json();
+    if (d.status === 'ok') {
+      const issues = [];
+      if (!d.anthropic_sdk) issues.push('SDK missing');
+      if (!d.api_key_set) issues.push('No API key');
+      if (issues.length) { s.className = 'backend-status err'; s.textContent = issues.join(', '); }
+      else { s.className = 'backend-status ok'; s.textContent = '✓ Connected'; }
+    } else { s.className = 'backend-status err'; s.textContent = 'Unexpected response'; }
+  } catch(e) {
+    s.className = 'backend-status err'; s.textContent = 'Unreachable';
+  }
+}
+
+function selectEx(btn) {
+  document.querySelectorAll('.ex-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedExercise = btn.dataset.ex;
+}
+function setIntervalSec(btn) {
+  document.querySelectorAll('.int-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  analysisIntervalSecs = parseInt(btn.dataset.s);
+  if (liveIntervalId) { clearInterval(liveIntervalId); startAnalysisLoop(); }
+}
+
+/* ── Camera ── */
+async function startLive() {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    const v = document.getElementById('videoEl');
+    v.srcObject = camStream; v.style.display = 'block';
+    document.getElementById('camIdle').style.display = 'none';
+    document.getElementById('camGuide').classList.add('show');
+    document.getElementById('camCard').classList.add('live-active');
+    document.getElementById('recIndicator').classList.add('show');
+    document.getElementById('timerWrap').style.display = 'block';
+    document.getElementById('intervalWrap').style.display = 'block';
+    document.getElementById('btnStart').disabled = true;
+    document.getElementById('btnStop').disabled = false;
+    document.getElementById('btnSnap').disabled = false;
+    document.getElementById('liveDot').classList.add('pulsing');
+    document.getElementById('liveStatus').textContent = 'Live';
+    startAnalysisLoop();
+  } catch(e) {
+    alert('Camera access denied or unavailable: ' + e.message);
+  }
+}
+
+function startAnalysisLoop() {
+  countdownRemaining = analysisIntervalSecs;
+  updateTimerBar();
+  timerIntervalId = setInterval(() => {
+    countdownRemaining--;
+    document.getElementById('countdownTxt').textContent = countdownRemaining + 's';
+    updateTimerBar();
+    if (countdownRemaining <= 0) { countdownRemaining = analysisIntervalSecs; captureAndAnalyze(); }
+  }, 1000);
+}
+
+function updateTimerBar() {
+  const pct = (countdownRemaining / analysisIntervalSecs) * 100;
+  const bar = document.getElementById('timerBar');
+  bar.style.width = pct + '%';
+  bar.style.transitionDuration = countdownRemaining > 0 ? '1s' : '0s';
+  document.getElementById('countdownTxt').textContent = countdownRemaining + 's';
+}
+
+function stopLive() {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  clearInterval(liveIntervalId); clearInterval(timerIntervalId);
+  liveIntervalId = null; timerIntervalId = null;
+  const v = document.getElementById('videoEl');
+  v.srcObject = null; v.style.display = 'none';
+  document.getElementById('camIdle').style.display = 'flex';
+  document.getElementById('camGuide').classList.remove('show');
+  document.getElementById('camCard').classList.remove('live-active');
+  document.getElementById('recIndicator').classList.remove('show');
+  document.getElementById('timerWrap').style.display = 'none';
+  document.getElementById('intervalWrap').style.display = 'none';
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStop').disabled = true;
+  document.getElementById('btnSnap').disabled = true;
+  document.getElementById('liveDot').classList.remove('pulsing');
+  document.getElementById('liveStatus').textContent = 'Ready';
+}
+
+function captureFrame() {
+  const v = document.getElementById('videoEl');
+  const c = document.getElementById('snapCanvas');
+  c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+  c.getContext('2d').drawImage(v, 0, 0);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+function analyzeNow() { captureAndAnalyze(); }
+
+async function captureAndAnalyze() {
+  if (isAnalyzing || !camStream) return;
+  isAnalyzing = true;
+  const dataURL = captureFrame();
+  // Flash
+  const flash = document.getElementById('analysisFlash');
+  flash.classList.add('flash'); setTimeout(() => flash.classList.remove('flash'), 300);
+  document.getElementById('analyzingBadge').classList.add('show');
+  await callBackend(dataURL, true);
+  document.getElementById('analyzingBadge').classList.remove('show');
+  isAnalyzing = false;
+}
+
+/* ── Upload ── */
+function doDragOver(e) { e.preventDefault(); document.getElementById('dropzone').classList.add('drag'); }
+function doDragLeave() { document.getElementById('dropzone').classList.remove('drag'); }
+function doDrop(e) { e.preventDefault(); document.getElementById('dropzone').classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) loadFile(f); }
+function onFile(e) { if (e.target.files[0]) loadFile(e.target.files[0]); }
+function loadFile(f) {
+  const r = new FileReader();
+  r.onload = ev => {
+    uploadDataURL = ev.target.result;
+    document.getElementById('previewImg').src = uploadDataURL;
+    document.getElementById('dropzone').style.display = 'none';
+    document.getElementById('uploadPreview').style.display = 'block';
+  };
+  r.readAsDataURL(f);
+}
+function clearUpload() {
+  uploadDataURL = null;
+  document.getElementById('dropzone').style.display = 'block';
+  document.getElementById('uploadPreview').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+}
+async function analyzeUpload() {
+  if (!uploadDataURL) return;
+  const btn = document.getElementById('analyzeBtn');
+  const badge = document.getElementById('uploadAnalyzingBadge');
+  btn.disabled = true; btn.textContent = 'Analyzing…';
+  badge.classList.add('show');
+  await callBackend(uploadDataURL, false);
+  badge.classList.remove('show');
+  btn.disabled = false;
+  btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg> Analyze Photo`;
+}
+
+/* ── API call → Flask backend ── */
+async function callBackend(dataURL, isLive) {
+  try {
+    const res = await fetch(getBackendUrl() + '/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: dataURL, exercise: selectedExercise }),
+      signal: AbortSignal.timeout(30000)
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Analysis failed');
+    const result = JSON.parse(data.response);
+    renderResult(result);
+    if (isLive) addToLiveHistory(result, dataURL);
+    // Auto-scroll to results on mobile
+    if (window.innerWidth < 660) {
+      setTimeout(() => document.getElementById('resultsPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 200);
+    }
+  } catch(err) {
+    document.getElementById('resultContent').innerHTML =
+      `<div class="err-box">⚠️ ${err.message}<br><small style="opacity:0.7;">Make sure the Flask backend is running: <code>python app.py</code></small></div>`;
+    document.getElementById('resultsPanel').classList.add('show');
+  }
+}
+
+/* ── Render result ── */
+function renderResult(r) {
+  const score = Math.round(r.confidence_score || 0);
+  const lvl   = score >= 75 ? 'c' : score >= 50 ? 'w' : 'b';
+  const emoji = r.is_correct_posture ? '✅' : score >= 50 ? '⚠️' : '❌';
+  const bc    = lvl === 'c' ? 'badge-c' : lvl === 'w' ? 'badge-w' : 'badge-b';
+  const bt    = r.is_correct_posture ? '✓ Correct' : score >= 50 ? 'Needs improvement' : 'Incorrect form';
+  const sc    = score >= 75 ? '#00d68f' : score >= 50 ? '#ffd32a' : '#ff4757';
+  const circ  = 2 * Math.PI * 22;
+  const dash  = circ * (1 - score / 100);
+  const kpHTML = (r.keypoints || []).map(k => `
+    <div class="kp-item">
+      <div class="kp-dot ${k.status}"></div>
+      <div><div class="kp-name">${k.body_part}</div><div class="kp-note">${k.note}</div></div>
+    </div>`).join('');
+  const corrHTML = (r.corrections || []).map((c, i) => `
+    <div class="corr-item"><div class="corr-n">${i+1}</div><span>${c}</span></div>`).join('');
+  const safetyHTML = r.safety_warning && r.safety_warning !== 'null' && r.safety_warning !== null
+    ? `<div class="safety-box">⚠️ <span><strong>Safety:</strong> ${r.safety_warning}</span></div>` : '';
+  document.getElementById('resultContent').innerHTML = `
+    <div class="result-card">
+      <div class="result-top">
+        <div class="verdict-icon ${lvl}">${emoji}</div>
+        <div class="v-info">
+          <div class="v-ex">${r.exercise_detected || selectedExercise}</div>
+          <div class="v-title">${r.overall_verdict}</div>
+          <span class="v-badge ${bc}">${bt}</span>
+        </div>
+        <div class="score-ring">
+          <svg width="52" height="52" viewBox="0 0 52 52">
+            <circle cx="26" cy="26" r="22" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="3.5"/>
+            <circle cx="26" cy="26" r="22" fill="none" stroke="${sc}" stroke-width="3.5"
+              stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dash.toFixed(1)}" stroke-linecap="round"/>
+          </svg>
+          <div class="score-num" style="color:${sc}">${score}</div>
+        </div>
+      </div>
+      <div class="result-body">
+        <div class="summary-text">${r.summary || ''}</div>
+        ${safetyHTML}
+        ${kpHTML ? `<div><div class="sub-label">Body parts</div><div class="kp-grid">${kpHTML}</div></div>` : ''}
+        ${corrHTML ? `<div><div class="sub-label">Corrections</div><div class="corr-list">${corrHTML}</div></div>` : ''}
+      </div>
+    </div>`;
+  document.getElementById('resultsPanel').classList.add('show');
+}
+
+/* ── Live history ── */
+function addToLiveHistory(result, dataURL) {
+  liveHistory.unshift({ ...result, thumb: dataURL, time: new Date() });
+  if (liveHistory.length > 20) liveHistory.pop();
+  renderLiveHistory();
+}
+function renderLiveHistory() {
+  document.getElementById('historySection').style.display = 'block';
+  const html = liveHistory.map((h, i) => {
+    const sc = h.confidence_score >= 75 ? 'g' : h.confidence_score >= 50 ? 'y' : 'r';
+    const t  = h.time.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    return `<div class="strip-item" onclick="showHistoryItem(${i})">
+      <div class="strip-thumb"><img src="${h.thumb}" alt=""></div>
+      <div class="strip-info">
+        <div class="strip-name">${h.exercise_detected || selectedExercise}</div>
+        <div class="strip-meta">${h.overall_verdict} · ${t}</div>
+      </div>
+      <div class="strip-score ${sc}">${Math.round(h.confidence_score)}%</div>
+    </div>`;
+  }).join('');
+  document.getElementById('liveStrip').innerHTML = html;
+}
+function showHistoryItem(i) {
+  renderResult(liveHistory[i]);
+  document.getElementById('resultsPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// Auto-test backend on load
+window.addEventListener('load', () => setTimeout(testBackend, 500));
+</script>
+</body>
+</html>
